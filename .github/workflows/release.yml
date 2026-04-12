@@ -42,8 +42,7 @@ jobs:
 
       # CRITICAL: Add --provenance flag for Trusted Publishing to work
       # The npm docs say it's automatic, but many reports confirm it's required
+      # pnpm uses npm under the hood, which detects the OIDC token automatically
+      # No NPM_TOKEN needed with Trusted Publishing
       - name: Publish to npm
         run: pnpm publish --no-git-checks --provenance
-        env:
-          # pnpm uses npm under the hood, which detects the OIDC token automatically
-          # No NPM_TOKEN needed with Trusted Publishing
