@@ -118,7 +118,7 @@ export class OurGroceries {
         'Content-Type': 'application/x-www-form-urlencoded',
       },
       maxRedirects: 0,
-      validateStatus: (status) => status >= 200 && status < 400,
+      validateStatus: status => status >= 200 && status < 400,
     })
 
     const cookies = response.headers['set-cookie']
@@ -160,7 +160,9 @@ export class OurGroceries {
       try {
         const metalist = JSON.parse(metalistMatch[1])
         const validated = metalist.map((item: unknown) => StaticMetaListItemSchema.parse(item))
-        const categoryList = validated.find((item: { listType: string }) => item.listType === 'CATEGORY')
+        const categoryList = validated.find(
+          (item: { listType: string }) => item.listType === 'CATEGORY'
+        )
         if (categoryList) {
           this.authState.categoryId = categoryList.id
         }
@@ -244,7 +246,7 @@ export class OurGroceries {
     // Ensure all items have crossedOff property
     const parsed = GetListItemsResponseSchema.parse(data)
     if (parsed.list.items) {
-      parsed.list.items = parsed.list.items.map((item) => ({
+      parsed.list.items = parsed.list.items.map(item => ({
         ...item,
         crossedOff: item.crossedOff ?? false,
       }))
@@ -256,7 +258,10 @@ export class OurGroceries {
   /**
    * Create a new list
    */
-  async createList(name: string, listType: 'SHOPPING' | 'RECIPES' = LIST_TYPE_SHOPPING): Promise<unknown> {
+  async createList(
+    name: string,
+    listType: 'SHOPPING' | 'RECIPES' = LIST_TYPE_SHOPPING
+  ): Promise<unknown> {
     const data = await this.post(ACTION_LIST_CREATE, {
       [ATTR_LIST_NAME]: name,
       [ATTR_LIST_TYPE]: listType,
@@ -309,7 +314,7 @@ export class OurGroceries {
    */
   async addItemsToList(listId: string, items: BatchItem[]): Promise<unknown> {
     const payload = {
-      [ATTR_ITEMS]: items.map((item) => ({
+      [ATTR_ITEMS]: items.map(item => ({
         [ATTR_LIST_ID]: listId,
         [ATTR_ITEM_VALUE]: item.value,
         ...(item.categoryId && { [ATTR_ITEM_CATEGORY]: item.categoryId }),

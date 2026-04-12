@@ -24,8 +24,4 @@ export type {
 export { InvalidLoginException, ApiException, ValidationException } from './errors.js'
 
 // Constants (for advanced usage)
-export {
-  BASE_URL,
-  LIST_TYPE_SHOPPING,
-  LIST_TYPE_RECIPES,
-} from './constants.js'
+export { BASE_URL, LIST_TYPE_SHOPPING, LIST_TYPE_RECIPES } from './constants.js'
