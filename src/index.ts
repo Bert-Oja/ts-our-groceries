@@ -18,6 +18,10 @@ export type {
   BatchItem,
   OurGroceriesOptions,
   ListType,
+  RetryOptions,
+  SessionState,
+  BatchToggleItem,
+  SearchOptions,
 } from './types.js'
 
 // Schema types (runtime validated)

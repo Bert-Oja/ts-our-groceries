@@ -1,5 +1,15 @@
-import axios, { type AxiosInstance } from 'axios'
-import type { OurGroceriesOptions, AuthState, BatchItem } from './types.js'
+import axios, { type AxiosInstance, AxiosError } from 'axios'
+import type {
+  OurGroceriesOptions,
+  AuthState,
+  BatchItem,
+  RetryOptions,
+  SessionState,
+  BatchToggleItem,
+  SearchOptions,
+  ShoppingList,
+  ListItem,
+} from './types.js'
 import {
   BASE_URL,
   SIGN_IN,
@@ -18,6 +28,7 @@ import {
   ACTION_ITEM_CHANGE_VALUE,
   ACTION_LIST_CREATE,
   ACTION_LIST_REMOVE,
+  ACTION_LIST_RENAME,
   ACTION_GET_CATEGORY_LIST,
   ACTION_LIST_DELETE_ALL_CROSSED_OFF,
   ATTR_LIST_ID,
@@ -66,6 +77,7 @@ import {
 export class OurGroceries {
   private readonly username: string
   private readonly password: string
+  private readonly retryOptions: Required<RetryOptions>
   private readonly authState: AuthState = {
     sessionKey: null,
     teamId: null,
@@ -82,6 +94,14 @@ export class OurGroceries {
       throw new InvalidLoginException(
         'Username and password are required. Provide via constructor or environment variables.'
       )
+    }
+
+    this.retryOptions = {
+      maxRetries: options.retry?.maxRetries ?? 3,
+      initialDelay: options.retry?.initialDelay ?? 1000,
+      maxDelay: options.retry?.maxDelay ?? 10000,
+      backoffMultiplier: options.retry?.backoffMultiplier ?? 2,
+      retryOnStatuses: options.retry?.retryOnStatuses ?? [408, 429, 500, 502, 503, 504],
     }
 
     this.axiosInstance = axios.create({
@@ -202,9 +222,13 @@ export class OurGroceries {
   }
 
   /**
-   * Make a POST request to the API
+   * Make a POST request to the API with retry logic
    */
-  private async post<T>(command: string, otherPayload?: Record<string, unknown>): Promise<T> {
+  private async post<T>(
+    command: string,
+    otherPayload?: Record<string, unknown>,
+    attempt = 1
+  ): Promise<T> {
     await this.ensureAuthenticated()
 
     const payload: Record<string, unknown> = {
@@ -219,14 +243,61 @@ export class OurGroceries {
       Object.assign(payload, otherPayload)
     }
 
-    const response = await this.axiosInstance.post(YOUR_LISTS, payload, {
-      headers: {
-        ...this.getAuthHeaders(),
-        'Content-Type': 'application/json',
-      },
-    })
+    try {
+      const response = await this.axiosInstance.post(YOUR_LISTS, payload, {
+        headers: {
+          ...this.getAuthHeaders(),
+          'Content-Type': 'application/json',
+        },
+      })
 
-    return response.data
+      return response.data
+    } catch (error) {
+      if (this.shouldRetry(error, attempt)) {
+        const delay = this.calculateDelay(attempt)
+        await this.sleep(delay)
+        return this.post<T>(command, otherPayload, attempt + 1)
+      }
+      throw error
+    }
+  }
+
+  /**
+   * Determine if request should be retried
+   */
+  private shouldRetry(error: unknown, attempt: number): boolean {
+    if (attempt >= this.retryOptions.maxRetries) {
+      return false
+    }
+
+    if (error instanceof AxiosError) {
+      const status = error.response?.status
+      if (status && this.retryOptions.retryOnStatuses.includes(status)) {
+        return true
+      }
+      // Retry on network errors
+      if (error.code === 'ECONNRESET' || error.code === 'ETIMEDOUT' || error.code === 'ENOTFOUND') {
+        return true
+      }
+    }
+
+    return false
+  }
+
+  /**
+   * Calculate delay for retry with exponential backoff
+   */
+  private calculateDelay(attempt: number): number {
+    const delay =
+      this.retryOptions.initialDelay * Math.pow(this.retryOptions.backoffMultiplier, attempt - 1)
+    return Math.min(delay, this.retryOptions.maxDelay)
+  }
+
+  /**
+   * Sleep for specified milliseconds
+   */
+  private sleep(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms))
   }
 
   // ============================================
@@ -235,32 +306,32 @@ export class OurGroceries {
 
   /**
    * Get all shopping lists
- */
+   */
   async getMyLists(): Promise<GetMyListsResponseType> {
-    const data = await this.post(ACTION_GET_LISTS)
-    
+    const data = await this.post<Record<string, unknown>>(ACTION_GET_LISTS)
+
     // Store categoryListId and masterListId from response
     if (data.categoryListId) {
-      this.authState.categoryId = data.categoryListId
+      this.authState.categoryId = data.categoryListId as string
     }
     if (data.masterListId) {
-      this.authState.masterListId = data.masterListId
+      this.authState.masterListId = data.masterListId as string
     }
-    
+
     // Add listType based on which array the list came from
     if (data.shoppingLists) {
-      data.shoppingLists = data.shoppingLists.map((list: { listType?: string }) => ({
+      data.shoppingLists = (data.shoppingLists as Array<Record<string, unknown>>).map(list => ({
         ...list,
         listType: list.listType ?? 'SHOPPING',
       }))
     }
     if (data.recipes) {
-      data.recipes = data.recipes.map((list: { listType?: string }) => ({
+      data.recipes = (data.recipes as Array<Record<string, unknown>>).map(list => ({
         ...list,
         listType: list.listType ?? 'RECIPES',
       }))
     }
-    
+
     return GetMyListsResponseSchema.parse(data)
   }
 
@@ -302,6 +373,18 @@ export class OurGroceries {
   async deleteList(listId: string): Promise<ApiResponseType> {
     const data = await this.post(ACTION_LIST_REMOVE, {
       [ATTR_LIST_ID]: listId,
+      [ATTR_TEAM_ID]: this.authState.teamId,
+    })
+    return ApiResponseSchema.parse(data)
+  }
+
+  /**
+   * Rename a list
+   */
+  async renameList(listId: string, newName: string): Promise<ApiResponseType> {
+    const data = await this.post(ACTION_LIST_RENAME, {
+      [ATTR_LIST_ID]: listId,
+      [ATTR_LIST_NAME]: newName,
       [ATTR_TEAM_ID]: this.authState.teamId,
     })
     return ApiResponseSchema.parse(data)
@@ -367,7 +450,11 @@ export class OurGroceries {
   /**
    * Toggle an item's crossed off state
    */
-  async toggleItemCrossedOff(listId: string, itemId: string, crossOff = false): Promise<ApiResponseType> {
+  async toggleItemCrossedOff(
+    listId: string,
+    itemId: string,
+    crossOff = false
+  ): Promise<ApiResponseType> {
     const data = await this.post(ACTION_ITEM_CROSSED_OFF, {
       [ATTR_LIST_ID]: listId,
       [ATTR_ITEM_ID]: itemId,
@@ -403,6 +490,29 @@ export class OurGroceries {
       [ATTR_LIST_ID]: listId,
     })
     return ApiResponseSchema.parse(data)
+  }
+
+  /**
+   * Remove multiple items from a list in one request
+   */
+  async removeItemsFromList(listId: string, itemIds: string[]): Promise<ApiResponseType[]> {
+    const results = await Promise.all(
+      itemIds.map(itemId => this.removeItemFromList(listId, itemId))
+    )
+    return results
+  }
+
+  /**
+   * Toggle multiple items' crossed off state
+   */
+  async toggleItemsCrossedOff(
+    listId: string,
+    items: BatchToggleItem[]
+  ): Promise<ApiResponseType[]> {
+    const results = await Promise.all(
+      items.map(item => this.toggleItemCrossedOff(listId, item.itemId, item.crossOff))
+    )
+    return results
   }
 
   // ============================================
@@ -464,5 +574,126 @@ export class OurGroceries {
       [ATTR_CATEGORY_ID]: categoryId,
     })
     return ApiResponseSchema.parse(data)
+  }
+
+  // ============================================
+  // Session Persistence
+  // ============================================
+
+  /**
+   * Export session state for persistence
+   * Use this to save the session and avoid repeated logins
+   */
+  getSession(): SessionState | null {
+    if (
+      !this.authState.sessionKey ||
+      !this.authState.teamId ||
+      !this.authState.masterListId ||
+      !this.authState.categoryId
+    ) {
+      return null
+    }
+    return {
+      sessionKey: this.authState.sessionKey,
+      teamId: this.authState.teamId,
+      masterListId: this.authState.masterListId,
+      categoryId: this.authState.categoryId,
+      createdAt: Date.now(),
+    }
+  }
+
+  /**
+   * Restore session from a previously saved state
+   * Returns true if session was restored successfully
+   */
+  restoreSession(session: SessionState): boolean {
+    if (!session.sessionKey || !session.teamId || !session.masterListId || !session.categoryId) {
+      return false
+    }
+    this.authState.sessionKey = session.sessionKey
+    this.authState.teamId = session.teamId
+    this.authState.masterListId = session.masterListId
+    this.authState.categoryId = session.categoryId
+    return true
+  }
+
+  /**
+   * Check if currently authenticated
+   */
+  isAuthenticated(): boolean {
+    return this.authState.sessionKey !== null
+  }
+
+  // ============================================
+  // Search Helpers
+  // ============================================
+
+  /**
+   * Find a list by name
+   */
+  async findListByName(
+    name: string,
+    options: SearchOptions = {}
+  ): Promise<ShoppingList | undefined> {
+    const lists = await this.getMyLists()
+    const allLists = [...lists.shoppingLists, ...(lists.recipes ?? [])]
+
+    const searchTerm = options.caseSensitive ? name : name.toLowerCase()
+
+    return allLists.find(list => {
+      const listName = options.caseSensitive ? list.name : list.name.toLowerCase()
+      return options.exact ? listName === searchTerm : listName.includes(searchTerm)
+    })
+  }
+
+  /**
+   * Find all lists matching a name pattern
+   */
+  async findListsByName(name: string, options: SearchOptions = {}): Promise<ShoppingList[]> {
+    const lists = await this.getMyLists()
+    const allLists = [...lists.shoppingLists, ...(lists.recipes ?? [])]
+
+    const searchTerm = options.caseSensitive ? name : name.toLowerCase()
+
+    return allLists.filter(list => {
+      const listName = options.caseSensitive ? list.name : list.name.toLowerCase()
+      return options.exact ? listName === searchTerm : listName.includes(searchTerm)
+    })
+  }
+
+  /**
+   * Find an item in a list by name
+   */
+  async findItemByName(
+    listId: string,
+    name: string,
+    options: SearchOptions = {}
+  ): Promise<ListItem | undefined> {
+    const list = await this.getListItems(listId)
+
+    const searchTerm = options.caseSensitive ? name : name.toLowerCase()
+
+    return list.list.items.find(item => {
+      const itemValue = options.caseSensitive ? item.value : item.value.toLowerCase()
+      return options.exact ? itemValue === searchTerm : itemValue.includes(searchTerm)
+    })
+  }
+
+  /**
+   * Find all items in a list matching a name pattern
+   */
+  async findItemsByName(
+    listId: string,
+    name: string,
+    options: SearchOptions = {}
+  ): Promise<ListItem[]> {
+    const list = await this.getListItems(listId)
+
+    const searchTerm = options.caseSensitive ? name : name.toLowerCase()
+
+    return list.list.items.filter(item => {
+      const itemValue = options.caseSensitive ? item.value : item.value.toLowerCase()
+      return options.exact ? itemValue === searchTerm : itemValue.includes(searchTerm)
+    })
   }
 }

@@ -101,6 +101,53 @@ export interface OurGroceriesOptions {
   username?: string
   /** Password - defaults to OUR_GROCERIES_PASSWORD env var */
   password?: string
+  /** Retry configuration */
+  retry?: RetryOptions
+}
+
+/**
+ * Retry configuration
+ */
+export interface RetryOptions {
+  /** Maximum number of retry attempts (default: 3) */
+  maxRetries?: number
+  /** Initial delay in ms (default: 1000) */
+  initialDelay?: number
+  /** Maximum delay in ms (default: 10000) */
+  maxDelay?: number
+  /** Backoff multiplier (default: 2) */
+  backoffMultiplier?: number
+  /** HTTP status codes to retry on (default: [408, 429, 500, 502, 503, 504]) */
+  retryOnStatuses?: number[]
+}
+
+/**
+ * Session state for persistence
+ */
+export interface SessionState {
+  sessionKey: string
+  teamId: string
+  masterListId: string
+  categoryId: string
+  createdAt: number
+}
+
+/**
+ * Item for batch toggle operation
+ */
+export interface BatchToggleItem {
+  itemId: string
+  crossOff: boolean
+}
+
+/**
+ * Search options
+ */
+export interface SearchOptions {
+  /** Case sensitive search (default: false) */
+  caseSensitive?: boolean
+  /** Exact match only (default: false) */
+  exact?: boolean
 }
 
 /**
