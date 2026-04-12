@@ -12,7 +12,6 @@ import {
   mockApiResponse,
 } from './fixtures/apiResponses.js'
 import {
-  BASE_URL,
   SIGN_IN,
   YOUR_LISTS,
 } from '../src/constants.js'
