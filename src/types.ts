@@ -24,8 +24,10 @@ export interface ListItem {
 export interface ShoppingList {
   id: string
   name: string
-  listType: ListType
+  listType?: ListType
   items?: ListItem[]
+  activeCount?: number
+  versionId?: string
 }
 
 /**
@@ -41,6 +43,9 @@ export interface CategoryItem {
  */
 export interface GetMyListsResponse {
   shoppingLists: ShoppingList[]
+  recipes?: ShoppingList[]
+  categoryListId?: string
+  masterListId?: string
 }
 
 /**

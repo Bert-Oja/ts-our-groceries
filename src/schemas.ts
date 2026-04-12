@@ -29,8 +29,10 @@ export const CategoryItemSchema = z.object({
 export const ShoppingListSchema = z.object({
   id: z.string(),
   name: z.string(),
-  listType: z.enum(['SHOPPING', 'RECIPES', 'CATEGORY']),
+  listType: z.enum(['SHOPPING', 'RECIPES', 'CATEGORY']).optional(),
   items: z.array(ListItemSchema).optional(),
+  activeCount: z.number().optional(),
+  versionId: z.string().optional(),
 })
 
 /**
@@ -38,6 +40,9 @@ export const ShoppingListSchema = z.object({
  */
 export const GetMyListsResponseSchema = z.object({
   shoppingLists: z.array(ShoppingListSchema),
+  recipes: z.array(ShoppingListSchema).optional(),
+  categoryListId: z.string().optional(),
+  masterListId: z.string().optional(),
 })
 
 /**

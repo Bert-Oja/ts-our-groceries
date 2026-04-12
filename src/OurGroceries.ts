@@ -235,9 +235,32 @@ export class OurGroceries {
 
   /**
    * Get all shopping lists
-   */
+ */
   async getMyLists(): Promise<GetMyListsResponseType> {
     const data = await this.post(ACTION_GET_LISTS)
+    
+    // Store categoryListId and masterListId from response
+    if (data.categoryListId) {
+      this.authState.categoryId = data.categoryListId
+    }
+    if (data.masterListId) {
+      this.authState.masterListId = data.masterListId
+    }
+    
+    // Add listType based on which array the list came from
+    if (data.shoppingLists) {
+      data.shoppingLists = data.shoppingLists.map((list: { listType?: string }) => ({
+        ...list,
+        listType: list.listType ?? 'SHOPPING',
+      }))
+    }
+    if (data.recipes) {
+      data.recipes = data.recipes.map((list: { listType?: string }) => ({
+        ...list,
+        listType: list.listType ?? 'RECIPES',
+      }))
+    }
+    
     return GetMyListsResponseSchema.parse(data)
   }
 
