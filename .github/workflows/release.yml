@@ -59,6 +59,11 @@ jobs:
           echo "SUCCESS: OIDC token environment variables are present"
 
       # Use npm directly for Trusted Publishing
-      # --ignore-scripts skips prepublishOnly which would run pnpm again
+      # CRITICAL: Unset NODE_AUTH_TOKEN and NPM_AUTH_TOKEN to force OIDC
+      # setup-node may set these which would cause npm to skip OIDC
       - name: Publish to npm
-        run: npm publish --provenance --access public --ignore-scripts
+        run: |
+          # Explicitly unset token vars to force OIDC authentication
+          unset NODE_AUTH_TOKEN
+          unset NPM_AUTH_TOKEN
+          npm publish --provenance --access public --ignore-scripts
