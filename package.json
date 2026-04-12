@@ -31,7 +31,7 @@
     "typescript",
     "groceries"
   ],
-  "author": "",
+  "author": "Bert Meuzelaar <bert@mariozechner.com>",
   "license": "MIT",
   "repository": {
     "type": "git",
