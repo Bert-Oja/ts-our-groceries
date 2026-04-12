@@ -38,6 +38,6 @@ jobs:
         run: pnpm test
 
       - name: Publish to npm
-        run: pnpm publish
+        run: pnpm publish --no-git-checks
         # Trusted Publishers: OIDC token is automatically detected by npm CLI
         # No NODE_AUTH_TOKEN needed - authentication via GitHub OIDC
