@@ -9,6 +9,7 @@ on:
 permissions:
   contents: read      # Required for actions/checkout
   id-token: write     # Required for npm Trusted Publishing
+  packages: write     # Required for npm publish
 
 jobs:
   publish:
@@ -41,9 +42,18 @@ jobs:
       - name: Run tests
         run: pnpm test
 
-      # CRITICAL: Add --provenance flag for Trusted Publishing to work
-      # The npm docs say it's automatic, but many reports confirm it's required
-      # pnpm uses npm under the hood, which detects the OIDC token automatically
-      # No NPM_TOKEN needed with Trusted Publishing
+      # Debug: Check if OIDC token environment variables are present
+      - name: Debug OIDC environment
+        run: |
+          echo "ACTIONS_ID_TOKEN_REQUEST_URL: ${ACTIONS_ID_TOKEN_REQUEST_URL:+SET}"
+          echo "ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${ACTIONS_ID_TOKEN_REQUEST_TOKEN:+SET}"
+          echo "GITHUB_TOKEN permissions from env:"
+          env | grep -E "GITHUB|TOKEN|PERMISSION" | head -20 || true
+
+      # Use npm publish directly instead of pnpm for Trusted Publishing
+      # pnpm delegates to npm, but npm needs to see the OIDC token directly
       - name: Publish to npm
-        run: pnpm publish --no-git-checks --provenance
+        run: |
+          # Use npm publish directly with tarball from pnpm pack
+          pnpm pack
+          npm publish *.tgz --provenance --access public
