@@ -5,11 +5,8 @@ on:
     tags:
       - 'v*'
 
-# CRITICAL: These permissions are required for Trusted Publishing (OIDC)
 permissions:
-  contents: read      # Required for actions/checkout
-  id-token: write     # Required for npm Trusted Publishing
-  packages: write     # Required for npm publish
+  contents: read
 
 jobs:
   publish:
@@ -27,11 +24,7 @@ jobs:
         with:
           node-version: 24
           cache: 'pnpm'
-
-      # CRITICAL: Trusted Publishing requires npm CLI v11.5.1 or later
-      # Node 24 bundles an older npm version, so we must upgrade
-      - name: Update npm to latest
-        run: npm install -g npm@latest
+          registry-url: 'https://registry.npmjs.org'
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -42,28 +35,7 @@ jobs:
       - name: Run tests
         run: pnpm test
 
-      # Debug: Check if OIDC environment variables are set
-      # These are REQUIRED for npm Trusted Publishing to work
-      - name: Check OIDC token availability
-        run: |
-          if [ -z "$ACTIONS_ID_TOKEN_REQUEST_URL" ]; then
-            echo "ERROR: ACTIONS_ID_TOKEN_REQUEST_URL is not set!"
-            echo "This means id-token: write permission is not working."
-            echo "Check repository Settings -> Actions -> General -> Workflow permissions"
-            exit 1
-          fi
-          if [ -z "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" ]; then
-            echo "ERROR: ACTIONS_ID_TOKEN_REQUEST_TOKEN is not set!"
-            exit 1
-          fi
-          echo "SUCCESS: OIDC token environment variables are present"
-
-      # Use npm directly for Trusted Publishing
-      # CRITICAL: Unset NODE_AUTH_TOKEN and NPM_AUTH_TOKEN to force OIDC
-      # setup-node may set these which would cause npm to skip OIDC
       - name: Publish to npm
-        run: |
-          # Explicitly unset token vars to force OIDC authentication
-          unset NODE_AUTH_TOKEN
-          unset NPM_AUTH_TOKEN
-          npm publish --provenance --access public --ignore-scripts
+        run: pnpm publish --no-git-checks
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
