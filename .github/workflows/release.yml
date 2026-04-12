@@ -59,6 +59,6 @@ jobs:
           echo "SUCCESS: OIDC token environment variables are present"
 
       # Use npm directly for Trusted Publishing
-      # pnpm delegates to npm but there are reports of OIDC detection issues
+      # --ignore-scripts skips prepublishOnly which would run pnpm again
       - name: Publish to npm
-        run: npm publish --provenance --access public
+        run: npm publish --provenance --access public --ignore-scripts
