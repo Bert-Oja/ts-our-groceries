@@ -1,0 +1,75 @@
+{
+  "name": "ts-our-groceries",
+  "version": "0.0.1",
+  "description": "Unofficial TypeScript/Node.js wrapper for the Our Groceries shopping list API",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "example": "tsx example.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "lint": "eslint src",
+    "format": "prettier --write \"src/**/*.ts\"",
+    "prepublishOnly": "pnpm build && pnpm test",
+    "prepare": "simple-git-hooks"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "npx nano-staged"
+  },
+  "nano-staged": {
+    "*.ts": [
+      "eslint --fix",
+      "prettier --write"
+    ]
+  },
+  "keywords": [
+    "our-groceries",
+    "shopping-list",
+    "api-wrapper",
+    "typescript",
+    "groceries"
+  ],
+  "author": "Bert Oja <bmeuzelaar@gmail.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Bert-Oja/ts-our-groceries.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Bert-Oja/ts-our-groceries/issues"
+  },
+  "homepage": "https://github.com/Bert-Oja/ts-our-groceries#readme",
+  "packageManager": "pnpm@10.33.0",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^25.6.0",
+    "@typescript-eslint/eslint-plugin": "^8.58.1",
+    "@typescript-eslint/parser": "^8.58.1",
+    "axios-mock-adapter": "^2.1.0",
+    "dotenv": "^17.4.2",
+    "eslint": "^10.2.0",
+    "globals": "^17.5.0",
+    "nano-staged": "^1.0.2",
+    "prettier": "^3.8.2",
+    "simple-git-hooks": "^2.13.1",
+    "tsx": "^4.21.0",
+    "typescript": "^6.0.2",
+    "vitest": "^4.1.4"
+  },
+  "dependencies": {
+    "axios": "^1.15.0",
+    "zod": "^4.3.6"
+  }
+}
