@@ -9,7 +9,6 @@ jobs:
   publish:
     runs-on: ubuntu-latest
 
-    # Only run if tests pass (CI workflow must succeed)
     permissions:
       contents: read
       id-token: write
@@ -27,8 +26,10 @@ jobs:
           node-version: 24
           cache: 'pnpm'
 
-      - name: Configure npm registry
-        run: echo "registry=https://registry.npmjs.org" > .npmrc
+      # CRITICAL: Trusted Publishing requires npm CLI v11.5.1 or later
+      # Node 24 bundles an older npm version, so we must upgrade
+      - name: Update npm to latest
+        run: npm install -g npm@latest
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -39,6 +40,10 @@ jobs:
       - name: Run tests
         run: pnpm test
 
+      # CRITICAL: Add --provenance flag for Trusted Publishing to work
+      # The npm docs say it's automatic, but many reports confirm it's required
       - name: Publish to npm
-        run: pnpm publish --no-git-checks
-        # Trusted Publishers: OIDC token is automatically detected by npm CLI
+        run: pnpm publish --no-git-checks --provenance
+        env:
+          # pnpm uses npm under the hood, which detects the OIDC token automatically
+          # No NPM_TOKEN needed with Trusted Publishing
