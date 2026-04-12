@@ -40,6 +40,6 @@ jobs:
         run: pnpm test
 
       - name: Publish to npm
-        run: pnpm publish --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: pnpm publish
+        # Trusted Publishers: OIDC token is automatically detected by npm CLI
+        # No NODE_AUTH_TOKEN needed - authentication via GitHub OIDC
