@@ -42,18 +42,23 @@ jobs:
       - name: Run tests
         run: pnpm test
 
-      # Debug: Check if OIDC token environment variables are present
-      - name: Debug OIDC environment
+      # Debug: Check if OIDC environment variables are set
+      # These are REQUIRED for npm Trusted Publishing to work
+      - name: Check OIDC token availability
         run: |
-          echo "ACTIONS_ID_TOKEN_REQUEST_URL: ${ACTIONS_ID_TOKEN_REQUEST_URL:+SET}"
-          echo "ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${ACTIONS_ID_TOKEN_REQUEST_TOKEN:+SET}"
-          echo "GITHUB_TOKEN permissions from env:"
-          env | grep -E "GITHUB|TOKEN|PERMISSION" | head -20 || true
+          if [ -z "$ACTIONS_ID_TOKEN_REQUEST_URL" ]; then
+            echo "ERROR: ACTIONS_ID_TOKEN_REQUEST_URL is not set!"
+            echo "This means id-token: write permission is not working."
+            echo "Check repository Settings -> Actions -> General -> Workflow permissions"
+            exit 1
+          fi
+          if [ -z "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" ]; then
+            echo "ERROR: ACTIONS_ID_TOKEN_REQUEST_TOKEN is not set!"
+            exit 1
+          fi
+          echo "SUCCESS: OIDC token environment variables are present"
 
-      # Use npm publish directly instead of pnpm for Trusted Publishing
-      # pnpm delegates to npm, but npm needs to see the OIDC token directly
+      # Use npm directly for Trusted Publishing
+      # pnpm delegates to npm but there are reports of OIDC detection issues
       - name: Publish to npm
-        run: |
-          # Use npm publish directly with tarball from pnpm pack
-          pnpm pack
-          npm publish *.tgz --provenance --access public
+        run: npm publish --provenance --access public
