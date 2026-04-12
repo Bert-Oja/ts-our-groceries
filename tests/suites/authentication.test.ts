@@ -59,7 +59,7 @@ describe('Authentication', () => {
 
       await og.login()
       expect(mockAxios.history.post.length).toBe(1)
-      expect(mockAxios.history.get.length).toBe(2) // teamId and masterListId
+      expect(mockAxios.history.get.length).toBe(1) // single GET extracts all session data
     })
 
     it('should throw InvalidLoginException when no session cookie', async () => {

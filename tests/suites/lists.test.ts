@@ -7,6 +7,7 @@ import {
   mockApiCall,
   mockGetMyListsResponse,
   mockApiResponse,
+  SIGN_IN,
 } from '../testUtils.js'
 import type { GetMyListsResponseType } from '../../src/schemas.js'
 
@@ -38,7 +39,7 @@ describe('List Operations', () => {
       await og.getMyLists()
 
       // Should have made login POST (auto-login)
-      expect(mockAxios.history.post.some(req => req.url.includes('sign-in'))).toBe(true)
+      expect(mockAxios.history.post.some(req => req.url === SIGN_IN)).toBe(true)
     })
   })
 
