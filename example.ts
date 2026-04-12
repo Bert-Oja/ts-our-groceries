@@ -1,13 +1,14 @@
 /**
  * Example usage of ts-our-groceries
  *
- * Run with: npx tsx example.ts
+ * Run with: pnpm example
  *
- * Make sure to set environment variables:
+ * Make sure to set environment variables in .env:
  *   OUR_GROCERIES_USERNAME=your-email@example.com
  *   OUR_GROCERIES_PASSWORD=your-password
  */
 
+import 'dotenv/config'
 import { OurGroceries, InvalidLoginException } from './src/index.js'
 import type {
   GetMyListsResponseType,
