@@ -1,0 +1,436 @@
+import axios, { type AxiosInstance } from 'axios'
+import type { OurGroceriesOptions, AuthState, BatchItem } from './types.js'
+import {
+  BASE_URL,
+  SIGN_IN,
+  YOUR_LISTS,
+  COOKIE_KEY_SESSION,
+  FORM_KEY_USERNAME,
+  FORM_KEY_PASSWORD,
+  FORM_KEY_ACTION,
+  FORM_VALUE_ACTION,
+  ACTION_GET_LIST,
+  ACTION_GET_LISTS,
+  ACTION_ITEM_CROSSED_OFF,
+  ACTION_ITEM_ADD,
+  ACTION_ITEM_ADD_ITEMS,
+  ACTION_ITEM_REMOVE,
+  ACTION_ITEM_CHANGE_VALUE,
+  ACTION_LIST_CREATE,
+  ACTION_LIST_REMOVE,
+  ACTION_GET_CATEGORY_LIST,
+  ACTION_LIST_DELETE_ALL_CROSSED_OFF,
+  ATTR_LIST_ID,
+  ATTR_LIST_NAME,
+  ATTR_LIST_TYPE,
+  ATTR_ITEM_ID,
+  ATTR_ITEM_CROSSED,
+  ATTR_ITEM_VALUE,
+  ATTR_ITEM_CATEGORY,
+  ATTR_ITEM_NOTE,
+  ATTR_ITEMS,
+  ATTR_COMMAND,
+  ATTR_TEAM_ID,
+  ATTR_CATEGORY_ID,
+  ATTR_ITEM_NEW_VALUE,
+  REGEX_TEAM_ID,
+  REGEX_MASTER_LIST_ID,
+  REGEX_STATIC_METALIST,
+  ENV_USERNAME,
+  ENV_PASSWORD,
+  LIST_TYPE_SHOPPING,
+} from './constants.js'
+import { InvalidLoginException } from './errors.js'
+import {
+  GetMyListsResponseSchema,
+  GetListItemsResponseSchema,
+  GetCategoryItemsResponseSchema,
+  ApiResponseSchema,
+  StaticMetaListItemSchema,
+} from './schemas.js'
+
+/**
+ * Unofficial TypeScript wrapper for the Our Groceries API
+ *
+ * @example
+ * ```typescript
+ * const og = new OurGroceries()
+ * await og.login()
+ * const lists = await og.getMyLists()
+ * ```
+ */
+export class OurGroceries {
+  private readonly username: string
+  private readonly password: string
+  private readonly authState: AuthState = {
+    sessionKey: null,
+    teamId: null,
+    masterListId: null,
+    categoryId: null,
+  }
+  private axiosInstance: AxiosInstance
+
+  constructor(options: OurGroceriesOptions = {}) {
+    this.username = options.username ?? process.env[ENV_USERNAME] ?? ''
+    this.password = options.password ?? process.env[ENV_PASSWORD] ?? ''
+
+    if (!this.username || !this.password) {
+      throw new InvalidLoginException(
+        'Username and password are required. Provide via constructor or environment variables.'
+      )
+    }
+
+    this.axiosInstance = axios.create({
+      baseURL: BASE_URL,
+      timeout: 30000,
+    })
+  }
+
+  /**
+   * Log in to Our Groceries and obtain session credentials
+   */
+  async login(): Promise<void> {
+    await this.getSessionCookie()
+    await this.getTeamId()
+    await this.getMasterListId()
+  }
+
+  /**
+   * Ensure we're logged in before making API calls
+   */
+  private async ensureAuthenticated(): Promise<void> {
+    if (!this.authState.sessionKey) {
+      await this.login()
+    }
+  }
+
+  /**
+   * Get session cookie from login
+   */
+  private async getSessionCookie(): Promise<void> {
+    const formData = new URLSearchParams()
+    formData.append(FORM_KEY_USERNAME, this.username)
+    formData.append(FORM_KEY_PASSWORD, this.password)
+    formData.append(FORM_KEY_ACTION, FORM_VALUE_ACTION)
+
+    const response = await this.axiosInstance.post(SIGN_IN, formData, {
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      maxRedirects: 0,
+      validateStatus: (status) => status >= 200 && status < 400,
+    })
+
+    const cookies = response.headers['set-cookie']
+    if (!cookies) {
+      throw new InvalidLoginException('No session cookie returned from login')
+    }
+
+    for (const cookie of cookies) {
+      if (cookie.startsWith(COOKIE_KEY_SESSION)) {
+        const match = cookie.match(new RegExp(`${COOKIE_KEY_SESSION}=([^;]+)`))
+        if (match) {
+          this.authState.sessionKey = match[1]
+          return
+        }
+      }
+    }
+
+    throw new InvalidLoginException('Could not find session cookie in response')
+  }
+
+  /**
+   * Extract team ID from the your-lists page
+   */
+  private async getTeamId(): Promise<void> {
+    const response = await this.axiosInstance.get(YOUR_LISTS, {
+      headers: this.getAuthHeaders(),
+    })
+
+    const html = response.data
+    const teamIdMatch = html.match(REGEX_TEAM_ID)
+    if (!teamIdMatch?.[1]) {
+      throw new InvalidLoginException('Could not extract team ID from response')
+    }
+    this.authState.teamId = teamIdMatch[1]
+
+    // Also extract category ID from static metalist
+    const metalistMatch = html.match(REGEX_STATIC_METALIST)
+    if (metalistMatch?.[1]) {
+      try {
+        const metalist = JSON.parse(metalistMatch[1])
+        const validated = metalist.map((item: unknown) => StaticMetaListItemSchema.parse(item))
+        const categoryList = validated.find((item: { listType: string }) => item.listType === 'CATEGORY')
+        if (categoryList) {
+          this.authState.categoryId = categoryList.id
+        }
+      } catch {
+        // Ignore parsing errors
+      }
+    }
+  }
+
+  /**
+   * Extract master list ID from the your-lists page
+   */
+  private async getMasterListId(): Promise<void> {
+    const response = await this.axiosInstance.get(YOUR_LISTS, {
+      headers: this.getAuthHeaders(),
+    })
+
+    const html = response.data
+    const match = html.match(REGEX_MASTER_LIST_ID)
+    if (!match?.[1]) {
+      throw new InvalidLoginException('Could not extract master list ID from response')
+    }
+    this.authState.masterListId = match[1]
+  }
+
+  /**
+   * Get authenticated headers
+   */
+  private getAuthHeaders(): Record<string, string> {
+    return {
+      Cookie: `${COOKIE_KEY_SESSION}=${this.authState.sessionKey}`,
+    }
+  }
+
+  /**
+   * Make a POST request to the API
+   */
+  private async post<T>(command: string, otherPayload?: Record<string, unknown>): Promise<T> {
+    await this.ensureAuthenticated()
+
+    const payload: Record<string, unknown> = {
+      [ATTR_COMMAND]: command,
+    }
+
+    if (this.authState.teamId) {
+      payload[ATTR_TEAM_ID] = this.authState.teamId
+    }
+
+    if (otherPayload) {
+      Object.assign(payload, otherPayload)
+    }
+
+    const response = await this.axiosInstance.post(YOUR_LISTS, payload, {
+      headers: {
+        ...this.getAuthHeaders(),
+        'Content-Type': 'application/json',
+      },
+    })
+
+    return response.data
+  }
+
+  // ============================================
+  // List Operations
+  // ============================================
+
+  /**
+   * Get all shopping lists
+   */
+  async getMyLists(): Promise<unknown> {
+    const data = await this.post(ACTION_GET_LISTS)
+    return GetMyListsResponseSchema.parse(data)
+  }
+
+  /**
+   * Get items in a specific list
+   */
+  async getListItems(listId: string): Promise<unknown> {
+    const data = await this.post(ACTION_GET_LIST, { [ATTR_LIST_ID]: listId })
+
+    // Ensure all items have crossedOff property
+    const parsed = GetListItemsResponseSchema.parse(data)
+    if (parsed.list.items) {
+      parsed.list.items = parsed.list.items.map((item) => ({
+        ...item,
+        crossedOff: item.crossedOff ?? false,
+      }))
+    }
+
+    return parsed
+  }
+
+  /**
+   * Create a new list
+   */
+  async createList(name: string, listType: 'SHOPPING' | 'RECIPES' = LIST_TYPE_SHOPPING): Promise<unknown> {
+    const data = await this.post(ACTION_LIST_CREATE, {
+      [ATTR_LIST_NAME]: name,
+      [ATTR_LIST_TYPE]: listType,
+    })
+    return ApiResponseSchema.parse(data)
+  }
+
+  /**
+   * Delete a list
+   */
+  async deleteList(listId: string): Promise<unknown> {
+    const data = await this.post(ACTION_LIST_REMOVE, {
+      [ATTR_LIST_ID]: listId,
+      [ATTR_TEAM_ID]: this.authState.teamId,
+    })
+    return ApiResponseSchema.parse(data)
+  }
+
+  // ============================================
+  // Item Operations
+  // ============================================
+
+  /**
+   * Add an item to a list
+   */
+  async addItemToList(
+    listId: string,
+    value: string,
+    options: { categoryId?: string; autoCategory?: boolean; note?: string } = {}
+  ): Promise<unknown> {
+    const payload: Record<string, unknown> = {
+      [ATTR_LIST_ID]: listId,
+      [ATTR_ITEM_VALUE]: value,
+    }
+
+    if (!options.autoCategory && options.categoryId) {
+      payload[ATTR_ITEM_CATEGORY] = options.categoryId
+    }
+
+    if (options.note) {
+      payload[ATTR_ITEM_NOTE] = options.note
+    }
+
+    const data = await this.post(ACTION_ITEM_ADD, payload)
+    return ApiResponseSchema.parse(data)
+  }
+
+  /**
+   * Add multiple items to a list in one request
+   */
+  async addItemsToList(listId: string, items: BatchItem[]): Promise<unknown> {
+    const payload = {
+      [ATTR_ITEMS]: items.map((item) => ({
+        [ATTR_LIST_ID]: listId,
+        [ATTR_ITEM_VALUE]: item.value,
+        ...(item.categoryId && { [ATTR_ITEM_CATEGORY]: item.categoryId }),
+        ...(item.note && { [ATTR_ITEM_NOTE]: item.note }),
+      })),
+    }
+
+    const data = await this.post(ACTION_ITEM_ADD_ITEMS, payload)
+    return ApiResponseSchema.parse(data)
+  }
+
+  /**
+   * Remove an item from a list
+   */
+  async removeItemFromList(listId: string, itemId: string): Promise<unknown> {
+    const data = await this.post(ACTION_ITEM_REMOVE, {
+      [ATTR_LIST_ID]: listId,
+      [ATTR_ITEM_ID]: itemId,
+    })
+    return ApiResponseSchema.parse(data)
+  }
+
+  /**
+   * Toggle an item's crossed off state
+   */
+  async toggleItemCrossedOff(listId: string, itemId: string, crossOff = false): Promise<unknown> {
+    const data = await this.post(ACTION_ITEM_CROSSED_OFF, {
+      [ATTR_LIST_ID]: listId,
+      [ATTR_ITEM_ID]: itemId,
+      [ATTR_ITEM_CROSSED]: crossOff,
+    })
+    return ApiResponseSchema.parse(data)
+  }
+
+  /**
+   * Change an item on a list
+   */
+  async changeItemOnList(
+    listId: string,
+    itemId: string,
+    categoryId: string,
+    value: string
+  ): Promise<unknown> {
+    const data = await this.post(ACTION_ITEM_CHANGE_VALUE, {
+      [ATTR_LIST_ID]: listId,
+      [ATTR_ITEM_ID]: itemId,
+      [ATTR_ITEM_NEW_VALUE]: value,
+      [ATTR_CATEGORY_ID]: categoryId,
+      [ATTR_TEAM_ID]: this.authState.teamId,
+    })
+    return ApiResponseSchema.parse(data)
+  }
+
+  /**
+   * Delete all crossed off items from a list
+   */
+  async deleteAllCrossedOffFromList(listId: string): Promise<unknown> {
+    const data = await this.post(ACTION_LIST_DELETE_ALL_CROSSED_OFF, {
+      [ATTR_LIST_ID]: listId,
+    })
+    return ApiResponseSchema.parse(data)
+  }
+
+  // ============================================
+  // Category Operations
+  // ============================================
+
+  /**
+   * Get all category items
+   */
+  async getCategoryItems(): Promise<unknown> {
+    const data = await this.post(ACTION_GET_LIST, {
+      [ATTR_LIST_ID]: this.authState.categoryId,
+    })
+    return GetCategoryItemsResponseSchema.parse(data)
+  }
+
+  /**
+   * Create a new category
+   */
+  async createCategory(name: string): Promise<unknown> {
+    const data = await this.post(ACTION_ITEM_ADD, {
+      [ATTR_LIST_ID]: this.authState.categoryId,
+      [ATTR_ITEM_VALUE]: name,
+    })
+    return ApiResponseSchema.parse(data)
+  }
+
+  /**
+   * Get the category list
+   */
+  async getCategoryList(): Promise<unknown> {
+    const data = await this.post(ACTION_GET_CATEGORY_LIST, {
+      [ATTR_TEAM_ID]: this.authState.teamId,
+    })
+    return ApiResponseSchema.parse(data)
+  }
+
+  // ============================================
+  // Master List Operations
+  // ============================================
+
+  /**
+   * Get the master list
+   */
+  async getMasterList(): Promise<unknown> {
+    const data = await this.post(ACTION_GET_LIST, {
+      [ATTR_LIST_ID]: this.authState.masterListId,
+    })
+    return GetListItemsResponseSchema.parse(data)
+  }
+
+  /**
+   * Add an item to the master list
+   */
+  async addItemToMasterList(value: string, categoryId: string): Promise<unknown> {
+    const data = await this.post(ACTION_ITEM_ADD, {
+      [ATTR_LIST_ID]: this.authState.masterListId,
+      [ATTR_ITEM_VALUE]: value,
+      [ATTR_CATEGORY_ID]: categoryId,
+    })
+    return ApiResponseSchema.parse(data)
+  }
+}

@@ -140,3 +140,4 @@ vite.config.ts.timestamp-*
 
 # Local files
 .pi/
+PLAN.md
