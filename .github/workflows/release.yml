@@ -25,6 +25,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
+          registry-url: 'https://registry.npmjs.org'
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -37,7 +38,6 @@ jobs:
         run: pnpm test
 
       - name: Publish to npm
-        run: pnpm publish --no-git-checks
-        env:
-          NPM_CONFIG_PROVENANCE: true
+        run: NODE_AUTH_TOKEN="" pnpm publish --no-git-checks
         # Trusted Publishers: OIDC token is automatically detected by npm CLI
+        # Must override NODE_AUTH_TOKEN to empty string (setup-node sets it to fake value)
