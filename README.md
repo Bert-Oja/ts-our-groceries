@@ -42,8 +42,27 @@ const items = await og.getListItems(lists.shoppingLists[0].id)
 
 - [API Reference](./docs/api-reference.md) - Complete API documentation
 - [Features Guide](./docs/features.md) - Detailed feature guides
+- [Architecture](./docs/architecture.md) - Internal architecture overview
 - [Error Handling](./docs/error-handling.md) - Handling errors gracefully
 - [Contributing](./CONTRIBUTING.md) - How to contribute
+
+## Architecture
+
+The library is organized into logical modules:
+
+```
+src/
+├── http/        # HTTP client with retry support
+├── auth/        # Authentication & session management
+├── operations/  # API operations by domain (lists, items, categories)
+└── helpers/     # Utility helpers (search)
+```
+
+- **HttpClient** - Handles all HTTP communication with auto-authentication
+- **Authenticator** - Login flow and session extraction
+- **SessionManager** - Session persistence for avoiding repeated logins
+- **Operations** - Domain-specific API operations
+- **SearchHelpers** - Convenient search utilities
 
 ## Basic Usage
 

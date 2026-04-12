@@ -63,20 +63,48 @@ pnpm build
 ```
 ts-our-groceries/
 ├── src/
-│   ├── index.ts           # Public exports
-│   ├── OurGroceries.ts    # Main class
-│   ├── types.ts           # TypeScript interfaces
-│   ├── schemas.ts         # Zod validation schemas
-│   ├── constants.ts       # API URLs, actions, attributes
-│   └── errors.ts          # Custom error classes
+│   ├── index.ts              # Public exports
+│   ├── OurGroceries.ts       # Main class - thin orchestrator
+│   ├── types.ts              # TypeScript interfaces
+│   ├── schemas.ts            # Zod validation schemas
+│   ├── constants.ts          # API URLs, actions, attributes
+│   ├── errors.ts             # Custom error classes
+│   │
+│   ├── http/                 # HTTP layer
+│   │   ├── HttpClient.ts     # HTTP client with auto-auth & retry
+│   │   └── retry.ts          # Retry utilities
+│   │
+│   ├── auth/                 # Authentication layer
+│   │   ├── Authenticator.ts  # Login & session extraction
+│   │   └── SessionManager.ts # Session persistence
+│   │
+│   ├── operations/          # API operations by domain
+│   │   ├── lists.ts          # List operations
+│   │   ├── items.ts          # Item operations (incl. batch)
+│   │   ├── categories.ts     # Category operations
+│   │   └── masterList.ts     # Master list operations
+│   │
+│   └── helpers/             # Utility helpers
+│       └── search.ts         # Search helpers
+│
 ├── tests/
-│   ├── OurGroceries.test.ts
-│   └── fixtures/          # Mock API responses
+│   ├── testUtils.ts          # Shared test utilities
+│   ├── fixtures/             # Mock API responses
+│   └── suites/               # Test suites by domain
+│       ├── authentication.test.ts
+│       ├── lists.test.ts
+│       ├── items.test.ts
+│       ├── categories.test.ts
+│       ├── master-list.test.ts
+│       ├── search.test.ts
+│       └── retry.test.ts
+│
 ├── docs/
 │   ├── api-reference.md
 │   ├── features.md
 │   └── error-handling.md
-├── example.ts             # Usage example
+│
+├── example.ts               # Usage example
 ├── package.json
 ├── tsconfig.json
 └── vitest.config.ts
@@ -111,8 +139,11 @@ pnpm test
 # Run tests with coverage
 pnpm test:coverage
 
-# Run specific test file
-pnpm vitest run tests/OurGroceries.test.ts
+# Run specific test suite
+pnpm vitest run tests/suites/lists.test.ts
+
+# Run in watch mode
+pnpm test:watch
 ```
 
 ### 4. Lint and Format
@@ -287,6 +318,27 @@ async getMyLists(): Promise<GetMyListsResponseType> {
   // ...
 }
 ```
+
+### Architecture Patterns
+
+The codebase follows a layered architecture:
+
+1. **HTTP Layer** (`src/http/`) - Handles all network communication
+   - `HttpClient` manages axios instance, authentication headers, and retries
+   - Auto-triggers authentication when session is missing
+
+2. **Auth Layer** (`src/auth/`) - Manages authentication state
+   - `Authenticator` handles login flow and session extraction
+   - `SessionManager` handles persistence
+
+3. **Operations Layer** (`src/operations/`) - Domain-specific operations
+   - Each domain has its own class (lists, items, categories, masterList)
+   - Operations receive `HttpClient` and `AuthState` via constructor
+
+4. **Helpers Layer** (`src/helpers/`) - Cross-cutting utilities
+   - Search helpers work across multiple operation types
+
+**Dependency flow:** `OurGroceries → Operations → HttpClient → Auth`
 
 ---
 
