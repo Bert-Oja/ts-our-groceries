@@ -119,7 +119,7 @@ describe('OurGroceries', () => {
       await og.getMyLists()
 
       // Should have made login POST
-      expect(mockAxios.history.post.some((req) => req.url === SIGN_IN)).toBe(true)
+      expect(mockAxios.history.post.some(req => req.url === SIGN_IN)).toBe(true)
     })
   })
 
@@ -135,7 +135,7 @@ describe('OurGroceries', () => {
 
       expect(result.list.items).toHaveLength(2)
       // All items should have crossedOff property
-      result.list.items.forEach((item) => {
+      result.list.items.forEach(item => {
         expect(item).toHaveProperty('crossedOff')
         expect(typeof item.crossedOff).toBe('boolean')
       })
@@ -396,6 +396,246 @@ describe('OurGroceries', () => {
       const body = JSON.parse(lastPost.data as string)
       expect(body.value).toBe('Milk')
       expect(body.categoryId).toBe('cat-1')
+    })
+  })
+
+  // ============================================
+  // New Features Tests
+  // ============================================
+
+  describe('renameList', () => {
+    it('should rename a list', async () => {
+      const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
+
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
+      mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
+      mockAxios.onPost(YOUR_LISTS).reply(200, mockApiResponse)
+
+      await og.renameList('list-1', 'New List Name')
+
+      const lastPost = mockAxios.history.post[mockAxios.history.post.length - 1]
+      const body = JSON.parse(lastPost.data as string)
+      expect(body.command).toBe('renameList')
+      expect(body.listId).toBe('list-1')
+      expect(body.name).toBe('New List Name')
+    })
+  })
+
+  describe('removeItemsFromList', () => {
+    it('should remove multiple items from a list', async () => {
+      const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
+
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
+      mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
+      mockAxios.onPost(YOUR_LISTS).reply(200, mockApiResponse)
+
+      const result = await og.removeItemsFromList('list-1', ['item-1', 'item-2', 'item-3'])
+
+      expect(result).toHaveLength(3)
+      // Count POST requests to YOUR_LISTS (excluding login)
+      const apiPosts = mockAxios.history.post.filter(req => req.url === YOUR_LISTS)
+      expect(apiPosts).toHaveLength(3)
+    })
+  })
+
+  describe('toggleItemsCrossedOff', () => {
+    it('should toggle multiple items crossed off state', async () => {
+      const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
+
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
+      mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
+      mockAxios.onPost(YOUR_LISTS).reply(200, mockApiResponse)
+
+      const result = await og.toggleItemsCrossedOff('list-1', [
+        { itemId: 'item-1', crossOff: true },
+        { itemId: 'item-2', crossOff: false },
+      ])
+
+      expect(result).toHaveLength(2)
+      // Count POST requests to YOUR_LISTS (excluding login)
+      const apiPosts = mockAxios.history.post.filter(req => req.url === YOUR_LISTS)
+      expect(apiPosts).toHaveLength(2)
+    })
+  })
+
+  describe('session persistence', () => {
+    it('should return null session when not authenticated', () => {
+      const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
+      expect(og.getSession()).toBeNull()
+    })
+
+    it('should return session state after login', async () => {
+      const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
+
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
+      mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
+
+      await og.login()
+
+      const session = og.getSession()
+      expect(session).not.toBeNull()
+      expect(session!.sessionKey).toBe('mock-session-key-12345')
+      expect(session!.teamId).toBe('team-abc123')
+      expect(session!.masterListId).toBe('master-list-id-456')
+      expect(session!.categoryId).toBe('cat-123')
+      expect(session!.createdAt).toBeDefined()
+    })
+
+    it('should restore session from saved state', async () => {
+      const og1 = new OurGroceries({ username: 'test@example.com', password: 'secret' })
+
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
+      mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
+
+      await og1.login()
+      const session = og1.getSession()
+
+      // Create new instance and restore
+      const og2 = new OurGroceries({ username: 'test@example.com', password: 'secret' })
+      expect(og2.isAuthenticated()).toBe(false)
+
+      const restored = og2.restoreSession(session!)
+      expect(restored).toBe(true)
+      expect(og2.isAuthenticated()).toBe(true)
+    })
+
+    it('should return false when restoring invalid session', () => {
+      const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
+
+      const restored = og.restoreSession({
+        sessionKey: '',
+        teamId: '',
+        masterListId: '',
+        categoryId: '',
+        createdAt: Date.now(),
+      })
+
+      expect(restored).toBe(false)
+    })
+
+    it('should report authenticated status correctly', async () => {
+      const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
+
+      expect(og.isAuthenticated()).toBe(false)
+
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
+      mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
+
+      await og.login()
+      expect(og.isAuthenticated()).toBe(true)
+    })
+  })
+
+  describe('search helpers', () => {
+    it('should find a list by name (case-insensitive)', async () => {
+      const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
+
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
+      mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
+      mockAxios.onPost(YOUR_LISTS).reply(200, mockGetMyListsResponse)
+
+      const list = await og.findListByName('groceries')
+      expect(list).toBeDefined()
+      expect(list!.name).toBe('Groceries')
+    })
+
+    it('should find a list with exact match', async () => {
+      const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
+
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
+      mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
+      mockAxios.onPost(YOUR_LISTS).reply(200, mockGetMyListsResponse)
+
+      const list = await og.findListByName('Groceries', { exact: true })
+      expect(list).toBeDefined()
+      expect(list!.name).toBe('Groceries')
+
+      const notFound = await og.findListByName('groceries', { exact: true, caseSensitive: true })
+      expect(notFound).toBeUndefined()
+    })
+
+    it('should find all lists matching a name', async () => {
+      const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
+
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
+      mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
+      mockAxios.onPost(YOUR_LISTS).reply(200, mockGetMyListsResponse)
+
+      const lists = await og.findListsByName('list')
+      // Neither list has 'list' in the name in our mock data
+      expect(lists).toHaveLength(0)
+    })
+
+    it('should find an item by name', async () => {
+      const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
+
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
+      mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
+      mockAxios.onPost(YOUR_LISTS).reply(200, mockGetListItemsResponse)
+
+      const item = await og.findItemByName('list-1', 'milk')
+      expect(item).toBeDefined()
+      expect(item!.value).toBe('Milk')
+    })
+
+    it('should find all items matching a name', async () => {
+      const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
+
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
+      mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
+      mockAxios.onPost(YOUR_LISTS).reply(200, mockGetListItemsResponse)
+
+      const items = await og.findItemsByName('list-1', 'm')
+      expect(items).toHaveLength(1) // Only 'Milk' contains 'm'
+    })
+  })
+
+  describe('retry logic', () => {
+    it('should accept retry configuration', () => {
+      const og = new OurGroceries({
+        username: 'test@example.com',
+        password: 'secret',
+        retry: {
+          maxRetries: 5,
+          initialDelay: 500,
+          maxDelay: 30000,
+          backoffMultiplier: 3,
+          retryOnStatuses: [429, 500],
+        },
+      })
+
+      expect(og).toBeDefined()
+    })
+
+    it('should not retry on non-retryable errors (400)', async () => {
+      const og = new OurGroceries({
+        username: 'test@example.com',
+        password: 'secret',
+        retry: {
+          maxRetries: 3,
+          initialDelay: 10,
+        },
+      })
+
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
+      mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
+      mockAxios.onPost(YOUR_LISTS).reply(400, null)
+
+      await expect(og.getMyLists()).rejects.toThrow()
+
+      // Should only have one POST to YOUR_LISTS (no retries on 400)
+      const posts = mockAxios.history.post.filter(req => req.url === YOUR_LISTS)
+      expect(posts).toHaveLength(1)
+    })
+
+    it('should use default retry options when not specified', () => {
+      const og = new OurGroceries({
+        username: 'test@example.com',
+        password: 'secret',
+      })
+
+      expect(og).toBeDefined()
+      // Defaults are applied internally; just verify it doesn't throw
     })
   })
 })
