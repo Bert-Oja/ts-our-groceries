@@ -5,13 +5,14 @@ on:
     tags:
       - 'v*'
 
+# CRITICAL: These permissions are required for Trusted Publishing (OIDC)
+permissions:
+  contents: read      # Required for actions/checkout
+  id-token: write     # Required for npm Trusted Publishing
+
 jobs:
   publish:
     runs-on: ubuntu-latest
-
-    permissions:
-      contents: read
-      id-token: write
 
     steps:
       - name: Checkout repository
