@@ -20,6 +20,17 @@ export type {
   ListType,
 } from './types.js'
 
+// Schema types (runtime validated)
+export type {
+  ListItemType,
+  ShoppingListType,
+  CategoryItemType,
+  GetMyListsResponseType,
+  GetListItemsResponseType,
+  GetCategoryItemsResponseType,
+  ApiResponseType,
+} from './schemas.js'
+
 // Errors
 export { InvalidLoginException, ApiException, ValidationException } from './errors.js'
 

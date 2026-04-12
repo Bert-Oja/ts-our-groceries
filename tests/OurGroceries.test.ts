@@ -11,10 +11,15 @@ import {
   mockGetCategoryItemsResponse,
   mockApiResponse,
 } from './fixtures/apiResponses.js'
-import {
-  SIGN_IN,
-  YOUR_LISTS,
-} from '../src/constants.js'
+import { SIGN_IN, YOUR_LISTS } from '../src/constants.js'
+import type {
+  GetMyListsResponseType,
+  GetListItemsResponseType,
+  GetCategoryItemsResponseType,
+} from '../src/schemas.js'
+
+/** Mock headers with session cookie for login responses */
+const loginHeaders: any = { 'set-cookie': [mockSessionCookie] }
 
 describe('OurGroceries', () => {
   let mockAxios: MockAdapter
@@ -57,7 +62,7 @@ describe('OurGroceries', () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
       // Mock login POST
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
 
       // Mock your-lists GET for team ID extraction
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
@@ -78,7 +83,7 @@ describe('OurGroceries', () => {
     it('should throw InvalidLoginException when cannot extract team ID', async () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, '<html><body>No team ID here</body></html>')
 
       await expect(og.login()).rejects.toThrow(InvalidLoginException)
@@ -90,13 +95,13 @@ describe('OurGroceries', () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
       // Setup login mocks
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
 
       // Mock API call
       mockAxios.onPost(YOUR_LISTS).reply(200, mockGetMyListsResponse)
 
-      const result = (await og.getMyLists()) as { shoppingLists: unknown[] }
+      const result: GetMyListsResponseType = await og.getMyLists()
       expect(result.shoppingLists).toHaveLength(2)
       expect(result.shoppingLists[0]).toHaveProperty('name', 'Groceries')
     })
@@ -105,7 +110,7 @@ describe('OurGroceries', () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
       // Setup login mocks
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
 
       // Mock API call
@@ -122,13 +127,11 @@ describe('OurGroceries', () => {
     it('should return list items with crossedOff defaulted to false', async () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
       mockAxios.onPost(YOUR_LISTS).reply(200, mockGetListItemsResponse)
 
-      const result = (await og.getListItems('list-1')) as {
-        list: { items: Array<{ crossedOff: boolean }> }
-      }
+      const result: GetListItemsResponseType = await og.getListItems('list-1')
 
       expect(result.list.items).toHaveLength(2)
       // All items should have crossedOff property
@@ -143,7 +146,7 @@ describe('OurGroceries', () => {
     it('should create a shopping list by default', async () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
       mockAxios.onPost(YOUR_LISTS).reply(200, mockApiResponse)
 
@@ -157,7 +160,7 @@ describe('OurGroceries', () => {
     it('should create a recipe list when specified', async () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
       mockAxios.onPost(YOUR_LISTS).reply(200, mockApiResponse)
 
@@ -173,7 +176,7 @@ describe('OurGroceries', () => {
     it('should delete a list', async () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
       mockAxios.onPost(YOUR_LISTS).reply(200, mockApiResponse)
 
@@ -186,7 +189,7 @@ describe('OurGroceries', () => {
     it('should add an item with category', async () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
       mockAxios.onPost(YOUR_LISTS).reply(200, mockApiResponse)
 
@@ -201,7 +204,7 @@ describe('OurGroceries', () => {
     it('should add an item with note', async () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
       mockAxios.onPost(YOUR_LISTS).reply(200, mockApiResponse)
 
@@ -215,7 +218,7 @@ describe('OurGroceries', () => {
     it('should omit category when autoCategory is true', async () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
       mockAxios.onPost(YOUR_LISTS).reply(200, mockApiResponse)
 
@@ -231,7 +234,7 @@ describe('OurGroceries', () => {
     it('should add multiple items in batch', async () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
       mockAxios.onPost(YOUR_LISTS).reply(200, mockApiResponse)
 
@@ -251,7 +254,7 @@ describe('OurGroceries', () => {
     it('should remove an item from a list', async () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
       mockAxios.onPost(YOUR_LISTS).reply(200, mockApiResponse)
 
@@ -267,7 +270,7 @@ describe('OurGroceries', () => {
     it('should toggle item crossed off to true', async () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
       mockAxios.onPost(YOUR_LISTS).reply(200, mockApiResponse)
 
@@ -281,7 +284,7 @@ describe('OurGroceries', () => {
     it('should default crossed off to false', async () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
       mockAxios.onPost(YOUR_LISTS).reply(200, mockApiResponse)
 
@@ -297,7 +300,7 @@ describe('OurGroceries', () => {
     it('should change an item on a list', async () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
       mockAxios.onPost(YOUR_LISTS).reply(200, mockApiResponse)
 
@@ -314,7 +317,7 @@ describe('OurGroceries', () => {
     it('should delete all crossed off items', async () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
       mockAxios.onPost(YOUR_LISTS).reply(200, mockApiResponse)
 
@@ -327,13 +330,11 @@ describe('OurGroceries', () => {
     it('should return category items', async () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
       mockAxios.onPost(YOUR_LISTS).reply(200, mockGetCategoryItemsResponse)
 
-      const result = (await og.getCategoryItems()) as {
-        list: { items: unknown[] }
-      }
+      const result: GetCategoryItemsResponseType = await og.getCategoryItems()
 
       expect(result.list.items).toHaveLength(2)
     })
@@ -343,7 +344,7 @@ describe('OurGroceries', () => {
     it('should create a new category', async () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
       mockAxios.onPost(YOUR_LISTS).reply(200, mockApiResponse)
 
@@ -359,7 +360,7 @@ describe('OurGroceries', () => {
     it('should get the category list', async () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
       mockAxios.onPost(YOUR_LISTS).reply(200, mockApiResponse)
 
@@ -372,7 +373,7 @@ describe('OurGroceries', () => {
     it('should get the master list', async () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
       mockAxios.onPost(YOUR_LISTS).reply(200, mockGetListItemsResponse)
 
@@ -385,7 +386,7 @@ describe('OurGroceries', () => {
     it('should add an item to the master list', async () => {
       const og = new OurGroceries({ username: 'test@example.com', password: 'secret' })
 
-      mockAxios.onPost(SIGN_IN).reply(302, '', { 'set-cookie': [mockSessionCookie] })
+      mockAxios.onPost(SIGN_IN).reply(302, '', loginHeaders)
       mockAxios.onGet(YOUR_LISTS).reply(200, mockYourListsHtml)
       mockAxios.onPost(YOUR_LISTS).reply(200, mockApiResponse)
 

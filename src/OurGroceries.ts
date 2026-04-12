@@ -47,6 +47,10 @@ import {
   GetCategoryItemsResponseSchema,
   ApiResponseSchema,
   StaticMetaListItemSchema,
+  type GetMyListsResponseType,
+  type GetListItemsResponseType,
+  type GetCategoryItemsResponseType,
+  type ApiResponseType,
 } from './schemas.js'
 
 /**
@@ -232,7 +236,7 @@ export class OurGroceries {
   /**
    * Get all shopping lists
    */
-  async getMyLists(): Promise<unknown> {
+  async getMyLists(): Promise<GetMyListsResponseType> {
     const data = await this.post(ACTION_GET_LISTS)
     return GetMyListsResponseSchema.parse(data)
   }
@@ -240,7 +244,7 @@ export class OurGroceries {
   /**
    * Get items in a specific list
    */
-  async getListItems(listId: string): Promise<unknown> {
+  async getListItems(listId: string): Promise<GetListItemsResponseType> {
     const data = await this.post(ACTION_GET_LIST, { [ATTR_LIST_ID]: listId })
 
     // Ensure all items have crossedOff property
@@ -261,7 +265,7 @@ export class OurGroceries {
   async createList(
     name: string,
     listType: 'SHOPPING' | 'RECIPES' = LIST_TYPE_SHOPPING
-  ): Promise<unknown> {
+  ): Promise<ApiResponseType> {
     const data = await this.post(ACTION_LIST_CREATE, {
       [ATTR_LIST_NAME]: name,
       [ATTR_LIST_TYPE]: listType,
@@ -272,7 +276,7 @@ export class OurGroceries {
   /**
    * Delete a list
    */
-  async deleteList(listId: string): Promise<unknown> {
+  async deleteList(listId: string): Promise<ApiResponseType> {
     const data = await this.post(ACTION_LIST_REMOVE, {
       [ATTR_LIST_ID]: listId,
       [ATTR_TEAM_ID]: this.authState.teamId,
@@ -291,7 +295,7 @@ export class OurGroceries {
     listId: string,
     value: string,
     options: { categoryId?: string; autoCategory?: boolean; note?: string } = {}
-  ): Promise<unknown> {
+  ): Promise<ApiResponseType> {
     const payload: Record<string, unknown> = {
       [ATTR_LIST_ID]: listId,
       [ATTR_ITEM_VALUE]: value,
@@ -312,7 +316,7 @@ export class OurGroceries {
   /**
    * Add multiple items to a list in one request
    */
-  async addItemsToList(listId: string, items: BatchItem[]): Promise<unknown> {
+  async addItemsToList(listId: string, items: BatchItem[]): Promise<ApiResponseType> {
     const payload = {
       [ATTR_ITEMS]: items.map(item => ({
         [ATTR_LIST_ID]: listId,
@@ -329,7 +333,7 @@ export class OurGroceries {
   /**
    * Remove an item from a list
    */
-  async removeItemFromList(listId: string, itemId: string): Promise<unknown> {
+  async removeItemFromList(listId: string, itemId: string): Promise<ApiResponseType> {
     const data = await this.post(ACTION_ITEM_REMOVE, {
       [ATTR_LIST_ID]: listId,
       [ATTR_ITEM_ID]: itemId,
@@ -340,7 +344,7 @@ export class OurGroceries {
   /**
    * Toggle an item's crossed off state
    */
-  async toggleItemCrossedOff(listId: string, itemId: string, crossOff = false): Promise<unknown> {
+  async toggleItemCrossedOff(listId: string, itemId: string, crossOff = false): Promise<ApiResponseType> {
     const data = await this.post(ACTION_ITEM_CROSSED_OFF, {
       [ATTR_LIST_ID]: listId,
       [ATTR_ITEM_ID]: itemId,
@@ -357,7 +361,7 @@ export class OurGroceries {
     itemId: string,
     categoryId: string,
     value: string
-  ): Promise<unknown> {
+  ): Promise<ApiResponseType> {
     const data = await this.post(ACTION_ITEM_CHANGE_VALUE, {
       [ATTR_LIST_ID]: listId,
       [ATTR_ITEM_ID]: itemId,
@@ -371,7 +375,7 @@ export class OurGroceries {
   /**
    * Delete all crossed off items from a list
    */
-  async deleteAllCrossedOffFromList(listId: string): Promise<unknown> {
+  async deleteAllCrossedOffFromList(listId: string): Promise<ApiResponseType> {
     const data = await this.post(ACTION_LIST_DELETE_ALL_CROSSED_OFF, {
       [ATTR_LIST_ID]: listId,
     })
@@ -385,7 +389,7 @@ export class OurGroceries {
   /**
    * Get all category items
    */
-  async getCategoryItems(): Promise<unknown> {
+  async getCategoryItems(): Promise<GetCategoryItemsResponseType> {
     const data = await this.post(ACTION_GET_LIST, {
       [ATTR_LIST_ID]: this.authState.categoryId,
     })
@@ -395,7 +399,7 @@ export class OurGroceries {
   /**
    * Create a new category
    */
-  async createCategory(name: string): Promise<unknown> {
+  async createCategory(name: string): Promise<ApiResponseType> {
     const data = await this.post(ACTION_ITEM_ADD, {
       [ATTR_LIST_ID]: this.authState.categoryId,
       [ATTR_ITEM_VALUE]: name,
@@ -406,7 +410,7 @@ export class OurGroceries {
   /**
    * Get the category list
    */
-  async getCategoryList(): Promise<unknown> {
+  async getCategoryList(): Promise<ApiResponseType> {
     const data = await this.post(ACTION_GET_CATEGORY_LIST, {
       [ATTR_TEAM_ID]: this.authState.teamId,
     })
@@ -420,7 +424,7 @@ export class OurGroceries {
   /**
    * Get the master list
    */
-  async getMasterList(): Promise<unknown> {
+  async getMasterList(): Promise<GetListItemsResponseType> {
     const data = await this.post(ACTION_GET_LIST, {
       [ATTR_LIST_ID]: this.authState.masterListId,
     })
@@ -430,7 +434,7 @@ export class OurGroceries {
   /**
    * Add an item to the master list
    */
-  async addItemToMasterList(value: string, categoryId: string): Promise<unknown> {
+  async addItemToMasterList(value: string, categoryId: string): Promise<ApiResponseType> {
     const data = await this.post(ACTION_ITEM_ADD, {
       [ATTR_LIST_ID]: this.authState.masterListId,
       [ATTR_ITEM_VALUE]: value,

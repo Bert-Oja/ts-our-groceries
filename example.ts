@@ -9,6 +9,11 @@
  */
 
 import { OurGroceries, InvalidLoginException } from './src/index.js'
+import type {
+  GetMyListsResponseType,
+  GetListItemsResponseType,
+  GetCategoryItemsResponseType,
+} from './src/index.js'
 
 async function main() {
   // Create instance - uses OUR_GROCERIES_USERNAME and OUR_GROCERIES_PASSWORD env vars
@@ -21,7 +26,7 @@ async function main() {
 
     // Get all lists
     console.log('📋 Getting your lists...')
-    const lists = await og.getMyLists()
+    const lists: GetMyListsResponseType = await og.getMyLists()
     console.log(`Found ${lists.shoppingLists.length} lists:`)
     lists.shoppingLists.forEach((list) => {
       console.log(`  - ${list.name} (${list.listType})`)
@@ -32,7 +37,7 @@ async function main() {
     if (lists.shoppingLists.length > 0) {
       const firstList = lists.shoppingLists[0]
       console.log(`📝 Getting items from "${firstList.name}"...`)
-      const listItems = await og.getListItems(firstList.id)
+      const listItems: GetListItemsResponseType = await og.getListItems(firstList.id)
       console.log(`Found ${listItems.list.items.length} items:`)
       listItems.list.items.forEach((item) => {
         const status = item.crossedOff ? '✓' : '○'
@@ -50,7 +55,7 @@ async function main() {
 
       // Clean up - remove the test item
       console.log('🧹 Cleaning up test item...')
-      const updatedList = await og.getListItems(firstList.id)
+      const updatedList: GetListItemsResponseType = await og.getListItems(firstList.id)
       const testItem = updatedList.list.items.find((item) => item.value === 'Test Item from ts-our-groceries')
       if (testItem) {
         await og.removeItemFromList(firstList.id, testItem.id)
@@ -60,7 +65,7 @@ async function main() {
 
     // Get categories
     console.log('📁 Getting categories...')
-    const categories = await og.getCategoryItems()
+    const categories: GetCategoryItemsResponseType = await og.getCategoryItems()
     console.log(`Found ${categories.list.items.length} categories:`)
     categories.list.items.slice(0, 5).forEach((cat) => {
       console.log(`  - ${cat.value}`)
